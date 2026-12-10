@@ -126,13 +126,7 @@ describe("rendering raster tiles", () => {
   });
 
   it("keeps semi-transparent fills un-premultiplied", async () => {
-    // lon 60, lat -25: inside area b (#2ca02c at 50% opacity) in tile 2/2/2
-    const { data, info } = await rawPixels(await renderTile(2, 2, 2));
-    const offset = (73 * info.width + 170) * 4;
-    const [r, g, b, alpha] = data.subarray(offset, offset + 4);
-
-    const isClose = (actual: number, expected: number) =>
-      Math.abs(actual - expected) <= 4;
+    const [r, g, b, alpha] = await areaBPixel();
 
     assert.ok(isClose(alpha, 128), `alpha ${alpha}`);
     assert.ok(
@@ -140,4 +134,42 @@ describe("rendering raster tiles", () => {
       `expected the full fill color, got rgb(${r}, ${g}, ${b})`
     );
   });
+
+  it("picks up style changes between jobs in the same process", async () => {
+    await areaBPixel();
+
+    const stylePath = join(
+      storeDir,
+      "values/maplibre-styles/fixture/default.json"
+    );
+    const original = await fs.readFile(stylePath, "utf8");
+    const style = JSON.parse(original);
+    style.layers.find((layer: any) => layer.id === "area-b").paint[
+      "fill-color"
+    ] = "#ff0000";
+
+    try {
+      await fs.writeFile(stylePath, JSON.stringify(style));
+
+      const [r, g, b] = await areaBPixel();
+
+      assert.ok(
+        isClose(r, 0xff) && isClose(g, 0) && isClose(b, 0),
+        `expected the changed fill color, got rgb(${r}, ${g}, ${b})`
+      );
+    } finally {
+      await fs.writeFile(stylePath, original);
+    }
+  });
 });
+
+const isClose = (actual: number, expected: number) =>
+  Math.abs(actual - expected) <= 4;
+
+// lon 60, lat -25: inside area b (#2ca02c at 50% opacity) in tile 2/2/2
+const areaBPixel = async () => {
+  const { data, info } = await rawPixels(await renderTile(2, 2, 2));
+  const offset = (73 * info.width + 170) * 4;
+
+  return data.subarray(offset, offset + 4);
+};

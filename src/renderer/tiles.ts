@@ -1,18 +1,32 @@
 import { asyncForEach } from "modern-async";
 
-import { renderImage } from "./image.js";
+import { createImageRenderer, ImageRenderer } from "./image.js";
 import { getTileCenterLonLat, isEdgeTile } from "../util/coordinates.js";
 import { JobContext } from "./index.js";
-import { createAssetReader, AssetReader } from "../store/assets.js";
+import { createAssetReader } from "../store/assets.js";
 
 let shouldBreak = false;
 process.on("SIGINT", () => (shouldBreak = true));
 process.on("SIGTERM", () => (shouldBreak = true));
 
 export const renderTiles = async (jobContext: JobContext) => {
-  const { store, z, minX, maxX, minY, maxY, concurrency, logger, incProgress } =
-    jobContext;
-  const assetReader = createAssetReader(store, logger);
+  const {
+    store,
+    style,
+    ratio,
+    z,
+    minX,
+    maxX,
+    minY,
+    maxY,
+    logger,
+    incProgress,
+  } = jobContext;
+  const imageRenderer = createImageRenderer(
+    style.spec,
+    createAssetReader(store, logger),
+    ratio
+  );
 
   const iterator = function* (): Generator<[number, number]> {
     for (let x = minX; x <= maxX; x++) {
@@ -22,24 +36,28 @@ export const renderTiles = async (jobContext: JobContext) => {
     }
   };
 
-  await asyncForEach(
-    iterator(),
-    async (xy: [number, number]) => {
-      if (shouldBreak) {
-        throw new Error("Rendering interrupted by signal");
-      }
-      await renderTile(z, xy[0], xy[1], assetReader, jobContext);
-      incProgress();
-    },
-    1 //concurrency
-  );
+  try {
+    await asyncForEach(
+      iterator(),
+      async (xy: [number, number]) => {
+        if (shouldBreak) {
+          throw new Error("Rendering interrupted by signal");
+        }
+        await renderTile(z, xy[0], xy[1], imageRenderer, jobContext);
+        incProgress();
+      },
+      1 //concurrency
+    );
+  } finally {
+    imageRenderer.release();
+  }
 };
 
 const renderTile = async (
   z: number,
   x: number,
   y: number,
-  assetReader: AssetReader,
+  imageRenderer: ImageRenderer,
   {
     style,
     store,
@@ -88,18 +106,14 @@ const renderTile = async (
         const bufferX = z === 0 ? 0 : tms.tileSize;
         const bufferY = z === 0 || resultEdgeTile.y ? 0 : tms.tileSize;
 
-        const png = await renderImage(
+        const png = await imageRenderer.renderImage(
           {
-            assetReader,
-            styleId: store.api + "/" + style.id + "/" + tms.name,
-            style: style.spec,
             zoom: z - 1,
             center: getTileCenterLonLat(z, x, y),
             width: tms.tileSize + bufferX * 2,
             height: tms.tileSize + bufferY * 2,
             bufferX,
             bufferY,
-            ratio,
           },
           logger,
           tracer

@@ -15,16 +15,12 @@ mapLibreEvents.on("message", (msg) => {
 });
 
 type RenderParameters = {
-  assetReader: AssetReader;
-  styleId: string;
-  style: StyleSpecification;
   zoom: number;
   center: [number, number];
   width: number;
   height: number;
   bufferX: number;
   bufferY: number;
-  ratio: number;
 };
 
 interface TraceContext {
@@ -32,98 +28,83 @@ interface TraceContext {
   tracestate?: string;
 }
 
-export const renderImage = async (
-  params: RenderParameters,
-  logger: Logger,
-  tracer: Tracer
-): Promise<Buffer> => {
-  let resizeFactor = 1;
-
-  // For raster zoom 0 create image with double size in raster zoom 1 and resize it.
-  if (params.zoom === -1) {
-    resizeFactor = 0.5;
-    params.width = params.width * 2;
-    params.height = params.height * 2;
-    params.zoom = 0;
-  }
-
-  const img = await tracer.startActiveSpan("renderMapLibre", (span) =>
-    renderMapLibre(params, logger).finally(() => span.end())
-  );
-
-  const span = tracer.startSpan("toPNG");
-  const png = await toPNG(img, resizeFactor, params, logger);
-  span.end();
-
-  return png;
+export type ImageRenderer = {
+  renderImage: (
+    params: RenderParameters,
+    logger: Logger,
+    tracer: Tracer
+  ) => Promise<Buffer>;
+  release: () => void;
 };
 
-const maps = new Map<string, mapLibre.Map>();
+// One map per job, so every job renders with the style and store it was given.
+export const createImageRenderer = (
+  style: StyleSpecification,
+  assetReader: AssetReader,
+  ratio: number
+): ImageRenderer => {
+  let traceContext: TraceContext = {};
 
-const close = () => {
-  for (const map of maps.values()) {
-    try {
-      map.release();
-    } catch (e) {
-      // ignore
-    }
-  }
-};
-
-process.on("SIGINT", close);
-process.on("SIGTERM", close);
-
-const renderMapLibre = async (
-  {
-    styleId,
-    style,
-    assetReader,
-    zoom,
-    center,
-    width,
-    height,
+  const map = new mapLibre.Map({
+    request: (request, callback) => {
+      const activeContext = propagation.extract(context.active(), traceContext);
+      context.with(activeContext, () => {
+        assetReader(request, callback);
+      });
+    },
     ratio,
-  }: RenderParameters,
-  logger: Logger
-): Promise<Uint8Array> => {
-  const traceContext: TraceContext = {};
-  propagation.inject(context.active(), traceContext);
+  });
 
-  if (!maps.has(styleId)) {
-    //TODO: only create on Map per job?
-    const map = new mapLibre.Map({
-      request: (request, callback) => {
-        const activeContext = propagation.extract(
-          context.active(),
-          traceContext
-        );
-        context.with(activeContext, () => {
-          assetReader(request, callback);
-        });
-      },
-      ratio,
-    });
+  map.load(style);
 
-    maps.set(styleId, map);
+  const renderMapLibre = async (
+    { zoom, center, width, height }: RenderParameters,
+    logger: Logger
+  ): Promise<Uint8Array> => {
+    traceContext = {};
+    propagation.inject(context.active(), traceContext);
 
-    map.load(style);
-  }
-  const map = maps.get(styleId) as mapLibre.Map;
+    const options: RenderOptions = {
+      zoom,
+      center,
+      width,
+      height,
+      bearing: 0,
+      pitch: 0,
+    };
 
-  //logger.debug("Render map with style: \n" + JSON.stringify(style, null, 2));
+    logger.trace("Rendering using MapLibre with options: %o", options);
 
-  const options: RenderOptions = {
-    zoom,
-    center,
-    width,
-    height,
-    bearing: 0,
-    pitch: 0,
+    return await renderMapLibrePromise(map, options);
   };
 
-  logger.trace("Rendering using MapLibre with options: %o", options);
+  const renderImage = async (
+    params: RenderParameters,
+    logger: Logger,
+    tracer: Tracer
+  ): Promise<Buffer> => {
+    let resizeFactor = 1;
 
-  return await renderMapLibrePromise(map, options);
+    // For raster zoom 0 create image with double size in raster zoom 1 and resize it.
+    if (params.zoom === -1) {
+      resizeFactor = 0.5;
+      params.width = params.width * 2;
+      params.height = params.height * 2;
+      params.zoom = 0;
+    }
+
+    const img = await tracer.startActiveSpan("renderMapLibre", (span) =>
+      renderMapLibre(params, logger).finally(() => span.end())
+    );
+
+    const span = tracer.startSpan("toPNG");
+    const png = await toPNG(img, resizeFactor, params, ratio, logger);
+    span.end();
+
+    return png;
+  };
+
+  return { renderImage, release: () => map.release() };
 };
 
 const renderMapLibrePromise = async (
@@ -155,7 +136,8 @@ const renderMapLibrePromise = async (
 const toPNG = async (
   imgBuffer: Uint8Array,
   resizeFactor: number,
-  { width, height, bufferX, bufferY, ratio }: RenderParameters,
+  { width, height, bufferX, bufferY }: RenderParameters,
+  ratio: number,
   logger: Logger
 ): Promise<Buffer> => {
   // Un-premultiply pixel values
