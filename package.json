@@ -60,7 +60,7 @@
     "@mapbox/mbtiles": "0.12.1",
     "@mapbox/sphericalmercator": "2.0.2",
     "@maplibre/maplibre-gl-native": "6.4.1",
-    "@maplibre/maplibre-gl-style-spec": "24.3.0",
+    "@maplibre/maplibre-gl-style-spec": "27.2.0",
     "filehound": "1.17.6",
     "js-yaml": "4.3.3",
     "make-fetch-happen": "15.0.6",
