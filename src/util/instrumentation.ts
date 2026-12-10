@@ -4,12 +4,12 @@ import {
   ConsoleSpanExporter,
   ReadableSpan,
   SpanExporter,
-} from "@opentelemetry/sdk-trace-node";
+} from "@opentelemetry/sdk-trace";
 import {
   PeriodicExportingMetricReader,
   ConsoleMetricExporter,
 } from "@opentelemetry/sdk-metrics";
-import { Resource } from "@opentelemetry/resources";
+import { resourceFromAttributes } from "@opentelemetry/resources";
 import {
   ATTR_SERVICE_NAME,
   ATTR_SERVICE_VERSION,
@@ -75,7 +75,7 @@ export class FileSpanExporter implements SpanExporter {
       },*/
       //instrumentationScope: span.instrumentationLibrary,
       traceId: span.spanContext().traceId,
-      parentId: span.parentSpanId,
+      parentId: span.parentSpanContext?.spanId,
       traceState: span.spanContext().traceState?.serialize(),
       name: span.name,
       id: span.spanContext().spanId,
@@ -118,7 +118,7 @@ export class FileSpanExporter implements SpanExporter {
 }
 
 const sdk = new NodeSDK({
-  resource: new Resource({
+  resource: resourceFromAttributes({
     [ATTR_SERVICE_NAME]: "xtratiler",
     [ATTR_SERVICE_VERSION]: "0.9.9",
   }),

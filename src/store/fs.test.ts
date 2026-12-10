@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { gzipSync } from "node:zlib";
-import yaml from "js-yaml";
+import { dump } from "js-yaml";
 import { pino } from "pino";
 
 import { createStoreFs, createStoreFsExplicit } from "./fs.js";
@@ -42,7 +42,7 @@ const writeFile = async (path: string, content: string | Buffer) => {
 const writeProvider = (provider: object) =>
   writeFile(
     join(storeDir, "entities/instances/providers", `${api}-tiles.yml`),
-    yaml.dump({ id: `${api}-tiles`, ...provider })
+    dump({ id: `${api}-tiles`, ...provider })
   );
 
 const cacheWithLevels = (cache: object) => ({

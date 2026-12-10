@@ -1,8 +1,8 @@
 import fs from "fs/promises";
 import fss from "fs";
 import { join } from "path";
-import filehound from "filehound";
-import yaml from "js-yaml";
+import { FileHound, FileType, applyFilterSync, glob } from "filehound";
+import { load } from "js-yaml";
 
 import { Cache, ResourceType, resourceTypeToDir } from "./common.js";
 import { Logger } from "../util/logger.js";
@@ -21,7 +21,7 @@ const findEntityFiles = async (
     return [];
   }
 
-  return filehound.create().paths(entityDirs).match(pattern).find();
+  return FileHound.create().paths(entityDirs).match(glob(`**/${pattern}`)).find();
 };
 
 const findEntityPath = (storeDir: string, entityId: string) =>
@@ -44,14 +44,14 @@ export const getProvider = async (
   logger.debug(`Tile provider: ${providerFile[0]}`);
 
   const providerYaml = await fs.readFile(providerFile[0], "utf8");
-  const provider: any = yaml.load(providerYaml);
+  const provider: any = load(providerYaml);
 
   return provider;
 };
 
 export const getProviderByPath = async (providerFile: string): Promise<any> => {
   const providerYaml = await fs.readFile(providerFile, "utf8");
-  const provider: any = yaml.load(providerYaml);
+  const provider: any = load(providerYaml);
 
   return provider;
 };
@@ -70,12 +70,15 @@ const tileCacheDir = async (
   );
 
   if (immutable) {
-    const stages = await filehound
-      .create()
+    const stages = await FileHound.create()
       .paths(path)
-      .directory()
+      .type(FileType.DIRECTORY)
       .depth(1)
-      .addFilter((dir: any) => !fss.existsSync(join(dir._pathname, ".staging")))
+      .match(
+        applyFilterSync(
+          (dir) => !fss.existsSync(join(dir.getAbsolutePath(), ".staging"))
+        )
+      )
       .find();
     return stages[0] || path;
   }

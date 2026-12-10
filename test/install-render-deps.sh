@@ -1,14 +1,14 @@
 #!/bin/sh
-# Installs what render tests need on Ubuntu 22.04: the runtime libraries of the
+# Installs what render tests need on Ubuntu 24.04: the runtime libraries of the
 # production image (see Dockerfile) and Node.js. Used by CI and test/render.Dockerfile.
 set -e
 
-NODE_VERSION=20.19.5
+NODE_VERSION=24.24.0
 
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
   ca-certificates curl xz-utils xvfb \
-  libcurl4 libgl1-mesa-glx libopengl0 libwebp7 libpng16-16 libjpeg-turbo8 libuv1 libicu70 \
+  libcurl4t64 libgl1 libopengl0 libwebp7 libpng16-16t64 libjpeg-turbo8 libuv1t64 libicu74 \
   >/dev/null
 
 ARCH=$(dpkg --print-architecture | sed 's/amd64/x64/')
