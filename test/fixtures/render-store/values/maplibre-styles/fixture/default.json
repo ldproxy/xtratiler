@@ -1,0 +1,66 @@
+{
+  "version": 8,
+  "sources": {
+    "fixture": {
+      "type": "vector",
+      "tiles": [
+        "{serviceUrl}/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt"
+      ],
+      "maxzoom": 1
+    }
+  },
+  "layers": [
+    {
+      "id": "area-a",
+      "type": "fill",
+      "source": "fixture",
+      "source-layer": "features",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "a"
+      ],
+      "paint": {
+        "fill-color": "#1f77b4"
+      }
+    },
+    {
+      "id": "area-b",
+      "type": "fill",
+      "source": "fixture",
+      "source-layer": "features",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "b"
+      ],
+      "paint": {
+        "fill-color": "#2ca02c",
+        "fill-opacity": 0.5
+      }
+    },
+    {
+      "id": "line",
+      "type": "line",
+      "source": "fixture",
+      "source-layer": "features",
+      "filter": [
+        "==",
+        [
+          "geometry-type"
+        ],
+        "LineString"
+      ],
+      "paint": {
+        "line-color": "#d62728",
+        "line-width": 4
+      }
+    }
+  ]
+}
