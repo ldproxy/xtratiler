@@ -54,7 +54,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "@inquirer/confirm": "5.1.21",
+    "@inquirer/confirm": "7.0.0",
     "@mapbox/jsonlint-lines-primitives": "2.0.3",
     "@mapbox/mbtiles": "0.12.1",
     "@mapbox/sphericalmercator": "2.0.2",
