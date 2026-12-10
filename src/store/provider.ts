@@ -7,26 +7,28 @@ import yaml from "js-yaml";
 import { Cache, ResourceType, resourceTypeToDir } from "./common.js";
 import { Logger } from "../util/logger.js";
 
-const findEntityPath = async (
+// filehound fails on an empty path list, e.g. when the store path is wrong
+const findEntityFiles = async (
   storeDir: string,
-  entityId: string
+  pattern: string
 ): Promise<string[]> => {
-  const entityPaths = [
+  const entityDirs = [
     join(storeDir, `entities/instances`),
     join(storeDir, `store/entities`),
   ].filter(fss.existsSync);
 
-  return filehound.create().paths(entityPaths).match(`${entityId}.yml`).find();
+  if (entityDirs.length === 0) {
+    return [];
+  }
+
+  return filehound.create().paths(entityDirs).match(pattern).find();
 };
 
-export const findEntityPaths = async (storeDir: string): Promise<string[]> => {
-  const entityPaths = [
-    join(storeDir, `entities/instances`),
-    join(storeDir, `store/entities`),
-  ].filter(fss.existsSync);
+const findEntityPath = (storeDir: string, entityId: string) =>
+  findEntityFiles(storeDir, `${entityId}.yml`);
 
-  return filehound.create().paths(entityPaths).match(`*-tiles.yml`).find();
-};
+export const findEntityPaths = (storeDir: string) =>
+  findEntityFiles(storeDir, `*-tiles.yml`);
 
 export const getProvider = async (
   storeDir: string,
