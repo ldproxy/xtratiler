@@ -3,7 +3,7 @@ when:
 
 steps:
   test:
-    image: node:24
+    image: node:24-trixie
     commands:
       - npm ci
       - npm run typecheck
@@ -18,6 +18,6 @@ steps:
       - xvfb-run -a npm run test:render
 
   build:
-    image: node:24
+    image: node:24-trixie
     commands:
       - npm run build
