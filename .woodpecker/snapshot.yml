@@ -1,6 +1,9 @@
 when:
   event: push
 
+depends_on:
+  - check
+
 steps:
   docker:
     image: woodpeckerci/plugin-docker-buildx

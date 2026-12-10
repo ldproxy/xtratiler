@@ -114,7 +114,10 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
   const logger = await createLogger(argv2.verbose, argv2.fileLog, argv2.store);
 
   if (cluster.isPrimary) {
-    const numWorkers = Math.min(availableParallelism() - 1, argv2.concurrency);
+    const numWorkers = Math.max(
+      1,
+      Math.min(availableParallelism() - 1, argv2.concurrency)
+    );
 
     logger.info("Starting %d workers", numWorkers);
 
@@ -329,7 +332,7 @@ const processJob = async (agent: Agent, job: any) => {
     }
   } catch (err) {
     agent.logger.error(`Error rendering job with id ${job2.id}: ${err}`);
-    error = err;
+    error = String(err);
   }
 
   try {

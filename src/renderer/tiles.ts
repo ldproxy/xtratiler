@@ -26,7 +26,7 @@ export const renderTiles = async (jobContext: JobContext) => {
     iterator(),
     async (xy: [number, number]) => {
       if (shouldBreak) {
-        return;
+        throw new Error("Rendering interrupted by signal");
       }
       await renderTile(z, xy[0], xy[1], assetReader, jobContext);
       incProgress();
