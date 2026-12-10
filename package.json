@@ -70,7 +70,7 @@
     "pino-roll": "4.0.0",
     "pretty-time": "1.1.0",
     "sharp": "0.35.6",
-    "yargs": "17.7.3"
+    "yargs": "18.2.1"
   },
   "resolutions": {
     "sqlite3": "5.1.7"
