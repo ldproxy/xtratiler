@@ -128,6 +128,19 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
       });
     }
 
+    let stopping = false;
+    const stopWorkers = (signal: NodeJS.Signals) => {
+      if (!stopping) {
+        logger.info("Received %s, stopping workers", signal);
+      }
+      stopping = true;
+      for (const worker of Object.values(cluster.workers ?? {})) {
+        worker?.process.kill(signal);
+      }
+    };
+    process.on("SIGINT", stopWorkers);
+    process.on("SIGTERM", stopWorkers);
+
     cluster.on("exit", (worker, code, signal) => {
       logger.debug(
         "Worker with pid %s stopped (exit code: %d, signal: %s)",
@@ -135,7 +148,12 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
         code,
         signal
       );
-      if (code !== 0) {
+      if (stopping) {
+        if (Object.keys(cluster.workers ?? {}).length === 0) {
+          logger.info("All workers stopped");
+          process.exit(0);
+        }
+      } else if (code !== 0) {
         logger.debug(
           "Worker with pid %s was stopped unexpectedly, starting a new one",
           worker.process.pid

@@ -41,5 +41,5 @@ WORKDIR /store
 
 ENV XTRAPLATFORM_ENV=CONTAINER
 
-# xvfb-run hangs as PID 1, tini also forwards signals to it
+# tini reaps the Xvfb started by the xt wrapper and forwards signals to xtratiler
 ENTRYPOINT ["/usr/bin/tini", "--", "/app/bin/xt"]
