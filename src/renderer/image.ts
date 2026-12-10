@@ -140,33 +140,15 @@ const toPNG = async (
   ratio: number,
   logger: Logger
 ): Promise<Buffer> => {
-  // Un-premultiply pixel values
-  // Mapbox GL buffer contains premultiplied values, which are not handled correctly by sharp
-  // https://github.com/mapbox/mapbox-gl-native/issues/9124
-  // since we are dealing with 8-bit RGBA values, normalize alpha onto 0-255 scale and divide
-  // it out of RGB values
-
   logger.trace("Convert image buffer to png");
 
-  for (let i = 0; i < imgBuffer.length; i += 4) {
-    const alpha = imgBuffer[i + 3];
-    const norm = alpha / 255;
-    if (alpha === 0) {
-      imgBuffer[i] = 0;
-      imgBuffer[i + 1] = 0;
-      imgBuffer[i + 2] = 0;
-    } else {
-      imgBuffer[i] /= norm;
-      imgBuffer[i + 1] = imgBuffer[i + 1] / norm;
-      imgBuffer[i + 2] = imgBuffer[i + 2] / norm;
-    }
-  }
-
+  // MapLibre returns premultiplied alpha, see https://github.com/mapbox/mapbox-gl-native/issues/9124
   const tileImage = sharp(imgBuffer, {
     raw: {
       width: width * ratio,
       height: height * ratio,
       channels: 4,
+      premultiplied: true,
     },
   });
 
