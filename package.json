@@ -60,7 +60,7 @@
     "@mapbox/sphericalmercator": "2.0.2",
     "@maplibre/maplibre-gl-native": "6.4.1",
     "@maplibre/maplibre-gl-style-spec": "27.2.0",
-    "filehound": "1.17.6",
+    "filehound": "2.0.1",
     "js-yaml": "5.6.0",
     "make-fetch-happen": "15.0.6",
     "modern-async": "2.2.1",

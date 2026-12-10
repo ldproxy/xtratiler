@@ -1,7 +1,7 @@
 import fs from "fs/promises";
 import fss from "fs";
 import { join } from "path";
-import filehound from "filehound";
+import { FileHound, FileType, applyFilterSync, glob } from "filehound";
 import { load } from "js-yaml";
 
 import { Cache, ResourceType, resourceTypeToDir } from "./common.js";
@@ -21,7 +21,7 @@ const findEntityFiles = async (
     return [];
   }
 
-  return filehound.create().paths(entityDirs).match(pattern).find();
+  return FileHound.create().paths(entityDirs).match(glob(`**/${pattern}`)).find();
 };
 
 const findEntityPath = (storeDir: string, entityId: string) =>
@@ -70,12 +70,15 @@ const tileCacheDir = async (
   );
 
   if (immutable) {
-    const stages = await filehound
-      .create()
+    const stages = await FileHound.create()
       .paths(path)
-      .directory()
+      .type(FileType.DIRECTORY)
       .depth(1)
-      .addFilter((dir: any) => !fss.existsSync(join(dir._pathname, ".staging")))
+      .match(
+        applyFilterSync(
+          (dir) => !fss.existsSync(join(dir.getAbsolutePath(), ".staging"))
+        )
+      )
       .find();
     return stages[0] || path;
   }
