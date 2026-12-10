@@ -10,6 +10,6 @@ await ensureDir(dist);
 
 await fs.writeFile(
   join(dist, "xt"),
-  `#!/bin/bash\nNODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt xvfb-run -a /app/bin/xtratiler $@\n`,
+  `#!/bin/bash\nNODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt exec xvfb-run -a /app/bin/xtratiler "$@"\n`,
   { mode: 0o755 }
 );

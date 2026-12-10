@@ -23,7 +23,7 @@ if (process.argv[2] === "--pre") {
 
   await ensureDir(join(__dirname, "dist/app/bin"));
 
-  await copy(process.argv[0], binary);
+  await copy(process.execPath, binary);
 
   await fs.chmod(binary, 0o755);
 
@@ -33,6 +33,7 @@ if (process.argv[2] === "--pre") {
     main: join(build, "bin/index.cjs"),
     output: join(build, "sea-prep.blob"),
     disableExperimentalSEAWarning: true,
+    useCodeCache: true,
   });
 
   process.exit(0);

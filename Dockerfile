@@ -1,4 +1,8 @@
-FROM node:24-trixie AS builder
+# Build on the runtime OS so any native addon compiled from source links against its glibc
+FROM ubuntu:24.04 AS builder
+
+COPY test/install-render-deps.sh /tmp/
+RUN /tmp/install-render-deps.sh
 
 COPY . /src
 
@@ -16,9 +20,10 @@ FROM ubuntu:24.04
 #ENV NVIDIA_DRIVER_CAPABILITIES=graphics,compat32,utility,display
 
 RUN apt-get update \
-    && apt-get upgrade -y \
-    && DEBIAN_FRONTEND="noninteractive" TZ="Europe/Berlin" apt-get install -y \
+    && DEBIAN_FRONTEND="noninteractive" TZ="Europe/Berlin" apt-get install -y --no-install-recommends \
     tzdata \
+    tini \
+    ca-certificates \
     libcurl4t64 \
     libgl1 \
     libwebp7 \
@@ -27,7 +32,8 @@ RUN apt-get update \
     libopengl0 \
     libuv1t64 \
     libicu74 \
-    xvfb
+    xvfb \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /src/dist/app /app 
 
@@ -35,4 +41,5 @@ WORKDIR /store
 
 ENV XTRAPLATFORM_ENV=CONTAINER
 
-ENTRYPOINT ["/app/bin/xt"]
+# xvfb-run hangs as PID 1, tini also forwards signals to it
+ENTRYPOINT ["/usr/bin/tini", "--", "/app/bin/xt"]

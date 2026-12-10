@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs what render tests need on Ubuntu 24.04: the runtime libraries of the
-# production image (see Dockerfile) and Node.js. Used by CI and test/render.Dockerfile.
+# production image (see Dockerfile) and Node.js. Used by CI, the Dockerfile builder and test/render.Dockerfile.
 set -e
 
 NODE_VERSION=24.24.0

@@ -1,0 +1,9 @@
+node_modules
+build
+dist
+logs
+log
+out
+.git
+*.log
+.DS_Store

@@ -20,4 +20,4 @@ steps:
   build:
     image: node:24-trixie
     commands:
-      - npm run build
+      - npm run sea
