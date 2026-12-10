@@ -2,7 +2,7 @@ import fs from "fs/promises";
 import fss from "fs";
 import { join } from "path";
 import filehound from "filehound";
-import yaml from "js-yaml";
+import { load } from "js-yaml";
 
 import { Cache, ResourceType, resourceTypeToDir } from "./common.js";
 import { Logger } from "../util/logger.js";
@@ -44,14 +44,14 @@ export const getProvider = async (
   logger.debug(`Tile provider: ${providerFile[0]}`);
 
   const providerYaml = await fs.readFile(providerFile[0], "utf8");
-  const provider: any = yaml.load(providerYaml);
+  const provider: any = load(providerYaml);
 
   return provider;
 };
 
 export const getProviderByPath = async (providerFile: string): Promise<any> => {
   const providerYaml = await fs.readFile(providerFile, "utf8");
-  const provider: any = yaml.load(providerYaml);
+  const provider: any = load(providerYaml);
 
   return provider;
 };
