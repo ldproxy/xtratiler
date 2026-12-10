@@ -71,7 +71,7 @@
     "sharp": "0.35.6",
     "yargs": "18.2.1"
   },
-  "resolutions": {
-    "sqlite3": "5.1.7"
+  "overrides": {
+    "sqlite3": "6.0.1"
   }
 }
