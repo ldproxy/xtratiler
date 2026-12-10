@@ -50,7 +50,7 @@
     "postject": "^1.0.0-alpha.6",
     "rimraf": "6.1.4",
     "tsx": "4.23.15",
-    "type-fest": "5.10.0",
+    "type-fest": "6.0.3",
     "typescript": "5.9.3"
   },
   "dependencies": {
