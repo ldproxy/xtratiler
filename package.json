@@ -62,7 +62,7 @@
     "@maplibre/maplibre-gl-style-spec": "27.2.0",
     "filehound": "2.0.1",
     "js-yaml": "5.6.0",
-    "make-fetch-happen": "15.0.6",
+    "make-fetch-happen": "16.0.2",
     "modern-async": "2.2.1",
     "pino": "10.4.0",
     "pino-pretty": "13.2.0",
