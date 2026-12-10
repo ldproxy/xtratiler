@@ -94,7 +94,7 @@ const renderTile = async (
             styleId: store.api + "/" + style.id + "/" + tms.name,
             style: style.spec,
             zoom: z - 1,
-            center: getTileCenterLonLat(z, x, y, tms.tileSize),
+            center: getTileCenterLonLat(z, x, y),
             width: tms.tileSize + bufferX * 2,
             height: tms.tileSize + bufferY * 2,
             bufferX,

@@ -5,6 +5,7 @@ import { Logger } from "../util/logger.js";
 import { Cache, ResourceType, resourceTypeToDir } from "./common.js";
 import { getCaches, getProvider } from "./provider.js";
 import { MBTiles, openMbtiles } from "../util/mbtiles.js";
+import { getJobSize, getPartition } from "./partition.js";
 import { StorageExplicit, Store, StoreType } from "./index.js";
 import { trace } from "@opentelemetry/api";
 
@@ -31,7 +32,6 @@ const getSeedingDetect = async (
     throw new Error(`No seeded tile cache found for provider "${providerId}".`);
   }
 
-  const jobSizeLetter = (provider.seeding && provider.seeding.jobSize) || "M";
   const perJob =
     storageHint === "detect"
       ? caches.every((cache) => cache.storage === "PER_JOB")
@@ -40,15 +40,7 @@ const getSeedingDetect = async (
   const perTileset = caches.every(
     (cache) => cache.storage === "MBTILES" || cache.storage === "PER_TILESET"
   );
-  const jobSize = !perJob
-    ? 0
-    : jobSizeLetter === "S"
-    ? 256
-    : jobSizeLetter === "L"
-    ? 16384
-    : jobSizeLetter === "XL"
-    ? 65536
-    : 1024;
+  const jobSize = perJob ? getJobSize(provider.seeding?.jobSize) : 0;
 
   const cachePaths = caches.reduce((acc, cache) => {
     acc[`${cache.tms}/${cache.level}`] = cache;
@@ -120,25 +112,6 @@ export const createStoreFs = async (
     return fs.readFile(path(type, relPath));
   };
 
-  const singleRowCol = seeding.jobSize > 0 ? Math.sqrt(seeding.jobSize) : 0;
-  const singlePartitionLevel =
-    seeding.jobSize > 0 ? Math.log(singleRowCol) / Math.log(2) : 0;
-
-  const getPartition = (z: number, x: number, y: number): string => {
-    if (z <= singlePartitionLevel) {
-      return `${z}`;
-    }
-
-    const rowPartition = Math.floor(y / singleRowCol);
-    const colPartition = Math.floor(x / singleRowCol);
-    const rowMin = rowPartition * singleRowCol;
-    const rowMax = (rowPartition + 1) * singleRowCol - 1;
-    const colMin = colPartition * singleRowCol;
-    const colMax = (colPartition + 1) * singleRowCol - 1;
-
-    return `${z}_${rowMin}-${rowMax}_${colMin}-${colMax}`;
-  };
-
   const readTile = async (relPath: string) => {
     const cache = seeding.findCache3(relPath);
 
@@ -154,7 +127,12 @@ export const createStoreFs = async (
     const zyx = tile.slice(1).map((d) => parseInt(d));
     const mbtilesName =
       seeding.jobSize > 0
-        ? `${tile[0]}/${getPartition(zyx[0], zyx[2], zyx[1])}.mbtiles`
+        ? `${tile[0]}/${getPartition(
+            seeding.jobSize,
+            zyx[0],
+            zyx[2],
+            zyx[1]
+          )}.mbtiles`
         : `${tile[0]}.mbtiles`;
 
     const tilePath = join(cache.path, tileset, mbtilesName);
@@ -211,7 +189,7 @@ export const createStoreFs = async (
 
     const mbtilesName =
       seeding.jobSize > 0
-        ? `${tms}/${getPartition(z, x, y)}.mbtiles`
+        ? `${tms}/${getPartition(seeding.jobSize, z, x, y)}.mbtiles`
         : `${tms}.mbtiles`;
 
     const tilePath = join(cache.path, styleTileset, mbtilesName);
@@ -272,7 +250,7 @@ export const createStoreFs = async (
 
     const mbtilesName =
       seeding.jobSize > 0
-        ? `${tms}/${getPartition(z, x, y)}.mbtiles`
+        ? `${tms}/${getPartition(seeding.jobSize, z, x, y)}.mbtiles`
         : `${tms}.mbtiles`;
 
     const tilePath = join(cache.path, styleTileset, mbtilesName);
@@ -412,25 +390,6 @@ export const createStoreFsExplicit = async (
     return fs.readFile(path(type, relPath));
   };
 
-  const singleRowCol = storage.jobSize > 0 ? Math.sqrt(storage.jobSize) : 0;
-  const singlePartitionLevel =
-    storage.jobSize > 0 ? Math.log(singleRowCol) / Math.log(2) : 0;
-
-  const getPartition = (z: number, x: number, y: number): string => {
-    if (z <= singlePartitionLevel) {
-      return `${z}`;
-    }
-
-    const rowPartition = Math.floor(y / singleRowCol);
-    const colPartition = Math.floor(x / singleRowCol);
-    const rowMin = rowPartition * singleRowCol;
-    const rowMax = (rowPartition + 1) * singleRowCol - 1;
-    const colMin = colPartition * singleRowCol;
-    const colMax = (colPartition + 1) * singleRowCol - 1;
-
-    return `${z}_${rowMin}-${rowMax}_${colMin}-${colMax}`;
-  };
-
   const readTile = async (relPath: string) => {
     return await tracer.startActiveSpan("readTile", async (span) => {
       const tile = relPath.split("/");
@@ -451,7 +410,7 @@ export const createStoreFsExplicit = async (
       }
 
       if (tilePath.includes("{partition}")) {
-        const partition = getPartition(zyx[0], zyx[2], zyx[1]);
+        const partition = getPartition(storage.jobSize, zyx[0], zyx[2], zyx[1]);
         tilePath = tilePath.replace("{partition}", partition);
       }
 

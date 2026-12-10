@@ -1,26 +1,24 @@
 import { SphericalMercator } from "@mapbox/sphericalmercator";
 
-const mercator = new SphericalMercator();
+// Tile centers are size-independent, so any fixed grid size works.
+const gridTileSize = 256;
+const mercator = new SphericalMercator({ size: gridTileSize });
 
 /**
  * Get center of tile [lon, lat]
  * @param {number} zoom - zoom level
  * @param {number} x - tile column
  * @param {number} y - tile row
- * @param {tileSize} tileSize - tile size in pixel
  */
 export const getTileCenterLonLat = (
   zoom: number,
   x: number,
-  y: number,
-  tileSize = 256
+  y: number
 ): [number, number] => {
-  const pxCenterX = x * tileSize + tileSize / 2;
-  const pxCenterY = y * tileSize + tileSize / 2;
+  const pxCenterX = (x + 0.5) * gridTileSize;
+  const pxCenterY = (y + 0.5) * gridTileSize;
 
-  const center = mercator.ll([pxCenterX, pxCenterY], zoom);
-
-  return center;
+  return mercator.ll([pxCenterX, pxCenterY], zoom);
 };
 
 /**

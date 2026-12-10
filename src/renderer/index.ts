@@ -40,7 +40,7 @@ export type JobParameters = {
   verbosity: number;
   debugOnlyCompute: boolean;
   updateProgress: (progress: Progress, last?: boolean) => Promise<void>;
-  addError: (string) => void;
+  addError: (error: string) => void;
 };
 
 export type JobContext = JobParameters & {
@@ -122,7 +122,8 @@ export const render = async (parameters: JobParameters, logger: Logger) => {
       logger.info("Starting rendering job: %o", jobInfo);
 
       const progressLogger = setInterval(
-        () => logger.info(progressMessage(progress, "Running"), jobInfo),
+        () =>
+          logger.info("%s: %o", progressMessage(progress, "Running"), jobInfo),
         verbosity === 0 ? 10000 : verbosity === 1 ? 5000 : 1000
       );
       let progressUpdater: NodeJS.Timeout | undefined;
@@ -176,7 +177,7 @@ export const render = async (parameters: JobParameters, logger: Logger) => {
         clearInterval(progressLogger);
         clearInterval(progressUpdater);
 
-        logger.error(progressMessage(progress, "Aborted"), jobInfo);
+        logger.error("%s: %o", progressMessage(progress, "Aborted"), jobInfo);
         logger.error(`Rendering job failed with error "${e}": %o`, jobInfo);
 
         if (!agent) {
@@ -261,6 +262,6 @@ const percentDone = (progress: Progress) =>
   Math.round((progress.current / progress.total) * 100);
 
 const progressMessage = (progress: Progress, prefix: string) =>
-  `${prefix} rendering job at ${percentDone(progress)}%% (${progress.current}/${
+  `${prefix} rendering job at ${percentDone(progress)}% (${progress.current}/${
     progress.total
-  }): %o`;
+  })`;

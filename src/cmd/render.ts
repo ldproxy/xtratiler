@@ -163,6 +163,7 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
     verbosity: argv2.verbose,
     debugOnlyCompute: false,
     updateProgress: async () => {},
+    addError: () => {},
   };
 
   const proceed = argv.yes || (await confirmRender(job));

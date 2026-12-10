@@ -125,8 +125,10 @@ function adjustProperties(
   return style;
 }
 
-function supportsZoomExpression(spec: StylePropertySpecification): boolean {
-  return !!spec.expression && spec.expression.parameters.indexOf("zoom") > -1;
+function supportsZoomExpression(
+  spec: StylePropertySpecification | null
+): boolean {
+  return !!spec?.expression && spec.expression.parameters.includes("zoom");
 }
 
 function isZoomExpression(value: any): boolean {
@@ -153,22 +155,22 @@ function adjustZoomExpression(
   zoomIndex: number,
   zoomDelta: number
 ): any[] {
-  const result: any[] = [];
-  const even = zoomIndex % 2 === 0;
+  return expression.map((entry, i) =>
+    isStop(expression[0], i - zoomIndex) && typeof entry === "number"
+      ? Math.max(entry + zoomDelta, 0)
+      : entry
+  );
+}
 
-  for (let i = 0; i < expression.length; i++) {
-    if (
-      i <= zoomIndex ||
-      (i - zoomIndex) % 2 === 0 ||
-      typeof expression[i] !== "number"
-    ) {
-      result.push(expression[i]);
-    } else {
-      result.push(Math.max(expression[i] + zoomDelta, 0));
-    }
-  }
+// ["step", ["zoom"], output0, stop1, output1, ...]
+// ["interpolate", type, ["zoom"], stop1, output1, ...]
+function isStop(operator: string, offsetFromZoom: number): boolean {
+  const firstStopOffset = operator === "step" ? 2 : 1;
 
-  return result;
+  return (
+    offsetFromZoom >= firstStopOffset &&
+    (offsetFromZoom - firstStopOffset) % 2 === 0
+  );
 }
 
 function adjustZoomFunction(

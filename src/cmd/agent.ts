@@ -127,15 +127,15 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
 
     cluster.on("exit", (worker, code, signal) => {
       logger.debug(
-        "Worker with pid %d stopped (exit code: %d, signal: %s)",
+        "Worker with pid %s stopped (exit code: %d, signal: %s)",
         worker.process.pid,
         code,
         signal
       );
       if (code !== 0) {
         logger.debug(
-          "Worker was stopped unexpectedly, starting a new one",
-          worker
+          "Worker with pid %s was stopped unexpectedly, starting a new one",
+          worker.process.pid
         );
         cluster.fork();
       }
