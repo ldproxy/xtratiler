@@ -3,21 +3,21 @@ when:
 
 steps:
   test:
-    image: node:20
+    image: node:24
     commands:
       - npm ci
       - npm run typecheck
       - npm test
 
   test-render:
-    # maplibre-native needs the Ubuntu 22.04 libraries of the production image
-    image: ubuntu:22.04
+    # maplibre-native needs the Ubuntu 24.04 libraries of the production image
+    image: ubuntu:24.04
     commands:
       - test/install-render-deps.sh
       - npm ci
       - xvfb-run -a npm run test:render
 
   build:
-    image: node:20
+    image: node:24
     commands:
       - npm run build

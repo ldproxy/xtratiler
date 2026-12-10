@@ -2,14 +2,14 @@ import { build } from "esbuild";
 import { clean } from "esbuild-plugin-clean";
 import { replace } from "esbuild-plugin-replace";
 import { copy } from "esbuild-plugin-copy";
-import pkg from "./package.json" assert { type: "json" };
+import pkg from "./package.json" with { type: "json" };
 
 const platform = `${process.platform}-${process.arch}`;
 const nodeVersion = process.versions.node.split(".")[0];
 
-if (nodeVersion !== "20") {
+if (nodeVersion !== "24") {
   console.error(
-    `Node.js version ${nodeVersion} is not supported, please use Node.js version 20.`
+    `Node.js version ${nodeVersion} is not supported, please use Node.js version 24.`
   );
   process.exit(1);
 }
@@ -18,7 +18,7 @@ await build({
   entryPoints: ["src/index.ts"],
   bundle: true,
   platform: "node",
-  target: "node20",
+  target: "node24",
   format: "cjs",
   minify: true,
   //logLevel: "debug",

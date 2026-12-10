@@ -1,4 +1,4 @@
-FROM node:20 AS builder
+FROM node:24 AS builder
 
 COPY . /src
 
@@ -8,7 +8,7 @@ RUN cd /src && npm run docker
 
 
 
-FROM ubuntu:22.04
+FROM ubuntu:24.04
 
 #TODO: Add nvidia support
 #FROM nvidia/opengl:1.2-glvnd-runtime
@@ -19,14 +19,14 @@ RUN apt-get update \
     && apt-get upgrade -y \
     && DEBIAN_FRONTEND="noninteractive" TZ="Europe/Berlin" apt-get install -y \
     tzdata \
-    libcurl4 \
-    libgl1-mesa-glx \
+    libcurl4t64 \
+    libgl1 \
     libwebp7 \
-    libpng16-16 \
+    libpng16-16t64 \
     libjpeg-turbo8 \
     libopengl0 \
-    libuv1 \
-    libicu70 \
+    libuv1t64 \
+    libicu74 \
     xvfb
 
 COPY --from=builder /src/dist/app /app 
