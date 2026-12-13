@@ -2,6 +2,12 @@ when:
   event: push
 
 steps:
+  # typecheck and build need the vendored binding; the library built here is not shipped
+  xtralink:
+    image: golang:1.26-bookworm
+    commands:
+      - ./xtralink.sh
+
   test:
     image: node:24-trixie
     commands:

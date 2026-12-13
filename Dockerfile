@@ -1,3 +1,14 @@
+# Empty unless overridden with `--build-context xtralink-source=<xtralink sources>`,
+# then the pinned xtralink release is downloaded instead.
+FROM scratch AS xtralink-source
+
+# Bookworm, because its glibc is older than the runtime's, so the library loads there
+FROM golang:1.26-bookworm AS xtralink
+
+COPY xtralink.sh /src/
+COPY --from=xtralink-source / /xtralink-source/
+RUN if [ -f /xtralink-source/genffi.config.ts ]; then /src/xtralink.sh /xtralink-source; else /src/xtralink.sh; fi
+
 # Build on the runtime OS so any native addon compiled from source links against its glibc
 FROM ubuntu:24.04 AS builder
 
@@ -5,6 +16,7 @@ COPY test/install-render-deps.sh /tmp/
 RUN /tmp/install-render-deps.sh
 
 COPY . /src
+COPY --from=xtralink /src/vendor /src/vendor
 
 RUN cd /src && npm ci
 

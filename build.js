@@ -6,6 +6,7 @@ import pkg from "./package.json" with { type: "json" };
 import sharpPkg from "./node_modules/sharp/package.json" with { type: "json" };
 
 const platform = `${process.platform}-${process.arch}`;
+const koffiNative = `${process.platform}_${process.arch}/koffi.node`;
 const nodeVersion = process.versions.node.split(".")[0];
 
 if (nodeVersion !== "24") {
@@ -15,13 +16,40 @@ if (nodeVersion !== "24") {
   process.exit(1);
 }
 
-await build({
-  entryPoints: ["src/index.ts"],
+const common = {
   bundle: true,
   platform: "node",
   target: "node24",
   format: "cjs",
   minify: true,
+  banner: {
+    js: "const require2 = require('node:sea').isSea() ? require('node:module').createRequire(__filename) : require; const importMetaUrl = require('node:url').pathToFileURL(__filename).href;",
+  },
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    "import.meta.url": "importMetaUrl",
+  },
+};
+
+// The xtralink binding runs its own worker threads from a file next to it, so
+// the worker is a bundle of its own. Its native paths resolve from lib/xtralink.
+await build({
+  ...common,
+  entryPoints: ["vendor/xtralink/ffi/node/worker.ts"],
+  outfile: "build/lib/xtralink/worker.cjs",
+  plugins: [
+    replace({
+      delimiters: ["", ""],
+      values: {
+        [`require('@koromix/koffi-${platform}')`]: `require2('../@koromix/koffi-${platform}/${koffiNative}')`,
+      },
+    }),
+  ],
+});
+
+await build({
+  ...common,
+  entryPoints: ["src/index.ts"],
   //logLevel: "debug",
   /*loader: {
     ".node": "copy",
@@ -33,17 +61,9 @@ await build({
   outExtension: {
     ".js": ".cjs",
   },
-  banner: {
-    //js: "import { createRequire } from 'module';const require = createRequire(import.meta.url);",
-    js: "const require2 = require('node:sea').isSea() ? require('node:module').createRequire(__filename) : require; const importMetaUrl = require('node:url').pathToFileURL(__filename).href;",
-  },
-  define: {
-    "process.env.NODE_ENV": '"production"',
-    "import.meta.url": "importMetaUrl",
-  },
   plugins: [
     clean({
-      patterns: ["./build/*"],
+      patterns: ["./build/*", "!./build/lib", "!./build/lib/xtralink/**"],
     }),
     replace({
       delimiters: ["", ""],
@@ -59,6 +79,9 @@ await build({
         "require('bindings')('node_sqlite3.node')":
           "require2('../lib/sqlite3/build/Release/node_sqlite3.node')",
         "./schema.sql": "../lib/@mapbox/mbtiles/lib/schema.sql",
+        [`require('@koromix/koffi-${platform}')`]: `require2('../lib/@koromix/koffi-${platform}/${koffiNative}')`,
+        '"./worker.js"': '"../lib/xtralink/worker.cjs"',
+        "../../vendor/xtralink/lib/": "../lib/xtralink/",
         $$VERSION$$: pkg.version,
       },
     }),
@@ -83,6 +106,17 @@ await build({
         {
           from: ["./node_modules/@mapbox/**/*.sql"],
           to: ["./lib/@mapbox"],
+        },
+        {
+          from: ["./node_modules/@koromix/**/*.node"],
+          to: ["./lib/@koromix"],
+        },
+        {
+          from: [
+            "./vendor/xtralink/lib/*.dylib",
+            "./vendor/xtralink/lib/*.so",
+          ],
+          to: ["./lib/xtralink"],
         },
       ],
     }),

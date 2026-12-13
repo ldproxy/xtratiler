@@ -1,18 +1,17 @@
 import { Argv, ArgumentsCamelCase } from "yargs";
-import { asyncForEach } from "modern-async";
 import cluster from "node:cluster";
-import { availableParallelism } from "node:os";
+import { availableParallelism, hostname } from "node:os";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 import { GlobalArgs } from "../index.js";
 import { Logger, createLogger } from "../util/logger.js";
 import { JobParameters, render } from "../renderer/index.js";
-import {
-  findEntityPaths,
-  getCaches,
-  getProviderByPath,
-} from "../store/provider.js";
 import { StorageExplicit, StorageType } from "../store/index.js";
+import { GenModel } from "../../vendor/xtralink/genffi.config.ts";
+
+type PartialJob = GenModel.Config.PartialJob;
+type JobResult = GenModel.Config.JobResult;
 
 export type AgentArgs = GlobalArgs & {
   queueUrl: string;
@@ -103,7 +102,6 @@ type Agent = {
   ratio: 1 | 2 | 4 | 8;
   concurrency: 1 | 2 | 4 | 8 | 16 | 32;
   concurrencyEnabled: boolean;
-  connected: boolean;
   debugOnlyCompute: boolean;
   verbosity: number;
   logger: Logger;
@@ -163,209 +161,137 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
     });
   } else {
     const agent: Agent = {
-      queueUrl: `${argv2.queueUrl}/api/jobs`,
+      queueUrl: `${argv2.queueUrl}/api/jobs/rpc`,
       storePath: argv2.store,
       ratio: argv2.ratio,
       concurrency: argv2.concurrency,
       concurrencyEnabled: true,
-      connected: false,
       debugOnlyCompute: argv2.debugOnlyCompute,
       verbosity: argv2.verbose,
       logger,
     };
 
-    /*const tps = await findEntityPaths(agent.storePath);
-  for (const tp of tps) {
-    const api = basename(tp, "-tiles.yml");
-    const provider = await getProviderByPath(tp);
-    const caches = await getCaches(agent.storePath, api, provider);
-    for (const cache of caches) {
-      if (cache.hasRaster && cache.storage !== "PER_JOB") {
-        agent.logger.warn(
-          `Cache storage is not PER_JOB, disabling agent concurrency (${tp}, ${cache.storage})`
-        );
-        agent.concurrencyEnabled = false;
-
-        break;
-      }
-    }
-  }*/
-
-    readFromQueue(agent)
-      .then(() => {
-        logger.info("Disconnected from job queue: %s", agent.queueUrl);
-        process.exit(0);
-      })
-      .catch((err) => {
-        logger.error(err);
-        process.exit(1);
-      });
+    processFromQueue(agent).catch((err) => {
+      logger.error(err);
+      process.exit(1);
+    });
 
     logger.debug("Worker with pid %d started", process.pid);
   }
 };
 
-async function readFromQueue(agent: Agent) {
-  await asyncForEach(
-    getJob(agent),
-    async (job: any) => {
-      await processJob(agent, job);
-    },
-    1 //agent.concurrencyEnabled ? agent.concurrency : 1
-  );
-}
+const JOB_TYPE = "tile-seeding:raster:png";
 
-async function* getJob(agent: Agent) {
-  let shouldBreak = false;
-  let job;
-  process.on("SIGINT", () => (shouldBreak = true));
-  process.on("SIGTERM", () => (shouldBreak = true));
-  while (!shouldBreak) {
-    job = await pollQueue(agent);
-    if (!job) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      continue;
-    }
-    yield job;
-  }
-}
+const XTRALINK_LIBRARY = new URL(
+  `../../vendor/xtralink/lib/${process.platform === "darwin" ? "libxtralink.dylib" : "libxtralink.so"}`,
+  import.meta.url
+);
 
-const pollQueue = async (agent: Agent): Promise<any> => {
-  try {
-    const response = await fetch(agent.queueUrl, {
-      method: "POST",
-      body: JSON.stringify({
-        id: "xtratiler", //TODO: hostname
-        type: "tile-seeding:raster:png",
-      }),
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-      },
-    });
+// Imported on demand, because loading the binding starts the Go runtime, which
+// only the workers need. The binding reads the library path when it loads.
+const loadJobQueue = async () => {
+  process.env.GENFFI_LIBRARY_XTRALINK ??= fileURLToPath(XTRALINK_LIBRARY);
 
-    if (response.status === 200) {
-      if (!agent.connected) {
-        agent.logger.info("Connected to job queue: %s", agent.queueUrl);
-        agent.connected = true;
-      }
-      return await response.json();
-    }
-
-    if (response.status !== 204) {
-      agent.connected = false;
-      agent.logger.warn(
-        `Polling job queue failed: ${response.status} ${response.statusText}`
-      );
-    } else {
-      if (!agent.connected) {
-        agent.logger.info("Connected to job queue: %s", agent.queueUrl);
-        agent.connected = true;
-      }
-    }
-  } catch (error) {
-    agent.connected = false;
-    agent.logger.error(`Polling job queue failed: ${error}`);
-  }
-
-  return null;
+  return import("../../vendor/xtralink/ffi/node/api.ts");
 };
 
-const processJob = async (agent: Agent, job: any) => {
-  agent.logger.trace("Received job from queue: %o", job);
+async function processFromQueue(agent: Agent) {
+  const { JobProcessor, JobQueue } = await loadJobQueue();
 
-  const apiId = job.details.tileProvider.replace("-tiles", "");
-  const tileset = job.details.tileSet.substring(
-    0,
-    job.details.tileSet.lastIndexOf("_")
-  );
+  const processor = JobProcessor.register({
+    process: (partialJob) =>
+      processJob(agent, partialJob, (delta) =>
+        JobQueue.updatePartial(partialJob.id, delta)
+      ),
+  });
+
+  JobQueue.start({
+    concurrency: 1,
+    executor: `xtratiler-${hostname()}-${process.pid}`,
+    queue: GenModel.Enums.Queue.RPC,
+    rpcUrl: agent.queueUrl,
+    redis: [],
+  });
+  await JobQueue.register(JOB_TYPE, 1, processor);
+
+  agent.logger.info("Processing %s jobs from %s", JOB_TYPE, agent.queueUrl);
+
+  // stop() waits for the job being rendered, so it is reported before exiting.
+  const stop = async () => {
+    await JobQueue.stop();
+    await processor.close();
+    agent.logger.info("Disconnected from job queue: %s", agent.queueUrl);
+    process.exit(0);
+  };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+}
+
+const processJob = async (
+  agent: Agent,
+  partialJob: PartialJob,
+  addProgress: (delta: number) => void
+): Promise<JobResult> => {
+  agent.logger.trace("Received job from queue: %o", partialJob);
+
+  const details = partialJob.context;
+  const apiId = details.tileProvider.replace("-tiles", "");
+  const tileset = details.tileSet.substring(0, details.tileSet.lastIndexOf("_"));
   const errors: string[] = [];
 
   const storage: StorageExplicit = {
     type: StorageType.EXPLICIT,
     store: agent.storePath,
-    tileStorage: job.details.storage.type,
-    jobSize: parseInt(job.details.storage.jobSize),
-    vector: job.details.storage.vector,
-    raster: job.details.storage.raster,
-    style: job.details.storage.style,
+    tileStorage: details.storage.type,
+    jobSize: parseInt(details.storage.jobSize),
+    vector: details.storage.vector,
+    raster: details.storage.raster,
+    style: details.storage.style,
   };
 
-  const job2: JobParameters = {
-    id: job.id,
+  const job: JobParameters = {
+    id: partialJob.id,
     api: apiId,
     tileset: tileset,
-    tmsId: job.details.tileMatrixSet,
-    z: job.details.subMatrices[0].level,
-    minX: job.details.subMatrices[0].colMin,
-    maxX: job.details.subMatrices[0].colMax,
-    minY: job.details.subMatrices[0].rowMin,
-    maxY: job.details.subMatrices[0].rowMax,
+    tmsId: details.tileMatrixSet,
+    z: details.subMatrices[0].level,
+    minX: details.subMatrices[0].colMin,
+    maxX: details.subMatrices[0].colMax,
+    minY: details.subMatrices[0].rowMin,
+    maxY: details.subMatrices[0].rowMax,
     ratio: agent.ratio,
     concurrency: agent.concurrencyEnabled ? 1 : agent.concurrency,
-    overwrite: job.details.reseed,
+    overwrite: details.isReseed,
     mbtilesForceXyz: false,
     storage,
     agent: true,
     verbosity: agent.verbosity,
     debugOnlyCompute: agent.debugOnlyCompute,
     addError: (err) => errors.push(err),
-    updateProgress: (progress, last) => {
-      agent.logger.debug("Updating job progress: %s", job.id);
-
+    updateProgress: async (progress, last) => {
       const current = last ? progress.total : progress.current;
       const delta = current - progress.last;
       progress.last = current;
 
-      return fetch(`${agent.queueUrl}/${job.id}`, {
-        method: "POST",
-        body: JSON.stringify({
-          tileSet: progress.jobInfo.tileset,
-          tileMatrixSet: progress.jobInfo.tmsId,
-          level: progress.jobInfo.z,
-          delta: delta,
-        }),
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
-      })
-        .then(() => {
-          agent.logger.debug("Updated job progress: %s", job.id);
-        })
-        .catch(() => {
-          agent.logger.error("Failed to update job progress: %s", job.id);
-        });
+      try {
+        addProgress(delta);
+        agent.logger.debug("Updated job progress: %s", partialJob.id);
+      } catch (err) {
+        agent.logger.error("Failed to update job progress: %s (%s)", partialJob.id, err);
+      }
     },
   };
 
-  agent.logger.debug("Submitting rendering job: %o", job2);
+  agent.logger.debug("Submitting rendering job: %o", job);
 
-  let error;
   try {
-    await render(job2, agent.logger.child({ name: job2.id }));
-
-    if (errors.length > 0) {
-      error = errors.join(" | ");
-    }
+    await render(job, agent.logger.child({ name: job.id }));
   } catch (err) {
-    agent.logger.error(`Error rendering job with id ${job2.id}: ${err}`);
-    error = String(err);
+    agent.logger.error(`Error rendering job with id ${job.id}: ${err}`);
+    errors.push(String(err));
   }
 
-  try {
-    const response = await fetch(`${agent.queueUrl}/${job.id}`, {
-      method: "DELETE",
-      body: JSON.stringify({ error, retry: true }),
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-      },
-    });
-
-    //const del = response.status === 204;
-    //console.log(del);
-  } catch (error) {
-    agent.logger.error(`Error finishing job with id ${job2.id}: ${error}`);
-  }
+  return errors.length > 0
+    ? { status: GenModel.Enums.Result.RETRY, messages: errors }
+    : { status: GenModel.Enums.Result.SUCCESS, messages: [] };
 };
