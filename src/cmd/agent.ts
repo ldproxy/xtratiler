@@ -8,6 +8,7 @@ import { GlobalArgs } from "../index.js";
 import { Logger, createLogger } from "../util/logger.js";
 import { JobParameters, render } from "../renderer/index.js";
 import { StorageExplicit, StorageType } from "../store/index.js";
+import { findTilesetFileRasterProvider } from "../store/provider.js";
 import { GenModel } from "../../vendor/xtralink/genffi.config.ts";
 
 type PartialJob = GenModel.Config.PartialJob;
@@ -67,7 +68,7 @@ export const builder = (yargs: Argv<{}>) => {
       type: "number",
       nargs: 1,
       description:
-        "number of jobs processed concurrently (max: number of CPU cores)",
+        "number of worker processes, each rendering one job at a time (max: number of CPU cores - 1)",
       default: 1,
       choices: [1, 2, 4, 8, 16, 32],
       group: "Agent options:",
@@ -100,8 +101,6 @@ type Agent = {
   queueUrl: string;
   storePath: string;
   ratio: 1 | 2 | 4 | 8;
-  concurrency: 1 | 2 | 4 | 8 | 16 | 32;
-  concurrencyEnabled: boolean;
   debugOnlyCompute: boolean;
   verbosity: number;
   logger: Logger;
@@ -112,10 +111,7 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
   const logger = await createLogger(argv2.verbose, argv2.fileLog, argv2.store);
 
   if (cluster.isPrimary) {
-    const numWorkers = Math.max(
-      1,
-      Math.min(availableParallelism() - 1, argv2.concurrency)
-    );
+    const numWorkers = await countWorkers(argv2, logger);
 
     logger.info("Starting %d workers", numWorkers);
 
@@ -164,8 +160,6 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
       queueUrl: `${argv2.queueUrl}/api/jobs/rpc`,
       storePath: argv2.store,
       ratio: argv2.ratio,
-      concurrency: argv2.concurrency,
-      concurrencyEnabled: true,
       debugOnlyCompute: argv2.debugOnlyCompute,
       verbosity: argv2.verbose,
       logger,
@@ -178,6 +172,21 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
 
     logger.debug("Worker with pid %d started", process.pid);
   }
+};
+
+const countWorkers = async (argv: AgentArgs, logger: Logger) => {
+  const tilesetFileProvider = await findTilesetFileRasterProvider(argv.store);
+
+  // Concurrent jobs on one tileset file fail, see findTilesetFileRasterProvider.
+  if (tilesetFileProvider) {
+    logger.warn(
+      "Raster tiles of %s are stored in one file per tileset, using a single worker",
+      tilesetFileProvider
+    );
+    return 1;
+  }
+
+  return Math.max(1, Math.min(availableParallelism() - 1, argv.concurrency));
 };
 
 const JOB_TYPE = "tile-seeding:raster:png";
@@ -260,7 +269,6 @@ const processJob = async (
     minY: details.subMatrices[0].rowMin,
     maxY: details.subMatrices[0].rowMax,
     ratio: agent.ratio,
-    concurrency: agent.concurrencyEnabled ? 1 : agent.concurrency,
     overwrite: details.isReseed,
     mbtilesForceXyz: false,
     storage,

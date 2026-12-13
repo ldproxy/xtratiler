@@ -56,6 +56,34 @@ export const getProviderByPath = async (providerFile: string): Promise<any> => {
   return provider;
 };
 
+const TILESET_FILE_STORAGES = ["MBTILES", "PER_TILESET"];
+
+/**
+ * Path of the first tile provider whose raster tiles go into one mbtiles file
+ * per tileset. A job holds an exclusive lock on that file until it finishes,
+ * so a concurrent job writing to the same file fails with SQLITE_BUSY.
+ * Only the first seeded cache is considered, as in getCaches.
+ */
+export const findTilesetFileRasterProvider = async (
+  storeDir: string
+): Promise<string | undefined> => {
+  for (const providerPath of await findEntityPaths(storeDir)) {
+    const provider = await getProviderByPath(providerPath);
+    const seededCache = ((provider.caches as any[]) ?? []).find(
+      (cache) => cache.seeded !== false
+    );
+
+    if (
+      provider.rasterTilesets &&
+      TILESET_FILE_STORAGES.includes(seededCache?.storage)
+    ) {
+      return providerPath;
+    }
+  }
+
+  return undefined;
+};
+
 const tileCacheDir = async (
   storeDir: string,
   api: string,

@@ -32,7 +32,6 @@ export type JobParameters = {
   minY: number;
   maxY: number;
   ratio: 1 | 2 | 4 | 8;
-  concurrency: 1 | 2 | 4 | 8 | 16 | 32;
   overwrite: boolean;
   mbtilesForceXyz: boolean;
   storage: Storage;
@@ -234,7 +233,7 @@ const createContextExplicit = async (
   progress: Progress,
   storage: StorageExplicit
 ): Promise<JobContext> => {
-  const { api, tileset, tmsId, concurrency } = parameters;
+  const { api, tmsId } = parameters;
 
   const store = await createStoreExplicit(
     StoreType.FS,

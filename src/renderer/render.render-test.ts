@@ -45,7 +45,6 @@ const renderTile = async (z: number, x: number, y: number) => {
     minY: y,
     maxY: y,
     ratio: 1,
-    concurrency: 1,
     overwrite: true,
     mbtilesForceXyz: false,
     storage,

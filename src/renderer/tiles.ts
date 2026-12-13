@@ -1,5 +1,3 @@
-import { asyncForEach } from "modern-async";
-
 import { createImageRenderer, ImageRenderer } from "./image.js";
 import { getTileCenterLonLat, isEdgeTile } from "../util/coordinates.js";
 import { JobContext } from "./index.js";
@@ -28,26 +26,16 @@ export const renderTiles = async (jobContext: JobContext) => {
     ratio
   );
 
-  const iterator = function* (): Generator<[number, number]> {
+  try {
     for (let x = minX; x <= maxX; x++) {
       for (let y = minY; y <= maxY; y++) {
-        yield [x, y];
-      }
-    }
-  };
-
-  try {
-    await asyncForEach(
-      iterator(),
-      async (xy: [number, number]) => {
         if (shouldBreak) {
           throw new Error("Rendering interrupted by signal");
         }
-        await renderTile(z, xy[0], xy[1], imageRenderer, jobContext);
+        await renderTile(z, x, y, imageRenderer, jobContext);
         incProgress();
-      },
-      1 //concurrency
-    );
+      }
+    }
   } finally {
     imageRenderer.release();
   }

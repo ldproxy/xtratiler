@@ -44,7 +44,7 @@ Agent options:
   -q, --queue-url    URL of the job queue  [string] [required] [default: "http://localhost:7081"]
   -s, --store        ldproxy store directory  [string] [required] [default: "./"]
   -r, --ratio        image pixel ratio  [number] [choices: 1, 2, 4, 8] [default: 1]
-  -c, --concurrency  number of jobs processed concurrently  [number] [choices: 1, 2, 4, 8, 16, 32] [default: 1]
+  -c, --concurrency  number of worker processes, each rendering one job at a time (max: number of CPU cores - 1)  [number] [choices: 1, 2, 4, 8, 16, 32] [default: 1]
   -f, --file-log     log to file instead of stdout  [boolean] [default: false]
 
 Options:
@@ -79,7 +79,6 @@ Render options:
   -y, --min-y              min row  [number] [default: 0]
   -Y, --max-y              max row  [number] [default: miny]
   -r, --ratio              image pixel ratio  [number] [choices: 1, 2, 4, 8] [default: 1]
-  -c, --concurrency        number of tiles rendered concurrently  [number] [choices: 1, 2, 4, 8, 16, 32] [default: 1]
   -o, --overwrite          overwrite existing tiles instead of skipping them  [boolean] [default: false]
       --mbtiles-force-xyz  when writing to mbtiles, use XYZ instead of TMS tiling scheme  [boolean] [default: false]
 

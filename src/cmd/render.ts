@@ -16,7 +16,6 @@ export type RenderArgs = GlobalArgs & {
   minY: number;
   maxY: number;
   ratio: 1 | 2 | 4 | 8;
-  concurrency: 1 | 2 | 4 | 8 | 16 | 32;
   overwrite: boolean;
   mbtilesForceXyz: boolean;
 };
@@ -104,15 +103,6 @@ export const builder = (yargs: Argv<{}>) => {
       choices: [1, 2, 4, 8],
       group: "Render options:",
     })
-    .option("concurrency", {
-      alias: "c",
-      type: "number",
-      nargs: 1,
-      description: "number of tiles rendered concurrently",
-      default: 1,
-      choices: [1, 2, 4, 8, 16, 32],
-      group: "Render options:",
-    })
     .option("overwrite", {
       alias: "o",
       type: "boolean",
@@ -155,7 +145,6 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
     minY: argv2.minY,
     maxY: argv2.maxY === -1 ? argv2.minY : argv2.maxY,
     ratio: argv2.ratio,
-    concurrency: argv2.concurrency,
     overwrite: argv2.overwrite,
     mbtilesForceXyz: argv2.mbtilesForceXyz,
     storage,
