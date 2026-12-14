@@ -2,6 +2,7 @@ import { Argv, ArgumentsCamelCase } from "yargs";
 import cluster from "node:cluster";
 import { availableParallelism, hostname } from "node:os";
 import process from "node:process";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { GlobalArgs } from "../index.js";
@@ -10,6 +11,7 @@ import { JobParameters, render } from "../renderer/index.js";
 import { StorageExplicit, StorageType } from "../store/index.js";
 import { findTilesetFileRasterProvider } from "../store/provider.js";
 import { GenModel } from "../../vendor/xtralink/genffi.config.ts";
+import { QueueOptions, redactQueueUrl, toQueueConfiguration } from "./queue.js";
 
 type PartialJob = GenModel.Config.PartialJob;
 type JobResult = GenModel.Config.JobResult;
@@ -19,6 +21,11 @@ export type AgentArgs = GlobalArgs & {
   store: string;
   ratio: 1 | 2 | 4 | 8;
   concurrency: 1 | 2 | 4 | 8 | 16 | 32;
+  queueCluster?: string;
+  redisPasswordFile?: string;
+  redisTlsCa?: string;
+  redisTlsCert?: string;
+  redisTlsKey?: string;
   fileLog: boolean;
   debugOnlyCompute: boolean;
 };
@@ -36,7 +43,8 @@ export const builder = (yargs: Argv<{}>) => {
       nargs: 1,
       demandOption: true,
       requiresArg: true,
-      description: "URL of the job queue",
+      description:
+        "URL of the job queue: http(s)://host:port of ldproxy, or redis(s)://[user@]host:port[,host:port...][/db][?cluster=true] (more than one host means a Redis cluster)",
       //defaultDescription: "current directory",
       default: "http://localhost:7081",
       group: "Agent options:",
@@ -73,6 +81,51 @@ export const builder = (yargs: Argv<{}>) => {
       choices: [1, 2, 4, 8, 16, 32],
       group: "Agent options:",
     })
+    .option("queue-cluster", {
+      type: "string",
+      nargs: 1,
+      requiresArg: true,
+      description: "cluster name of the job queue, must match the one ldproxy uses",
+      group: "Agent options:",
+    })
+    .option("redis-password-file", {
+      type: "string",
+      normalize: true,
+      nargs: 1,
+      requiresArg: true,
+      description: "file with the Redis password (alternative: XTRATILER_REDIS_PASSWORD)",
+      group: "Redis options:",
+    })
+    // Only declared so strict mode accepts XTRATILER_REDIS_PASSWORD, which
+    // readRedisPassword takes from the environment directly.
+    .option("redis-password", {
+      type: "string",
+      hidden: true,
+    })
+    .option("redis-tls-ca", {
+      type: "string",
+      normalize: true,
+      nargs: 1,
+      requiresArg: true,
+      description: "PEM file to verify the Redis server certificate against, instead of the system roots",
+      group: "Redis options:",
+    })
+    .option("redis-tls-cert", {
+      type: "string",
+      normalize: true,
+      nargs: 1,
+      requiresArg: true,
+      description: "PEM file with the client certificate for Redis",
+      group: "Redis options:",
+    })
+    .option("redis-tls-key", {
+      type: "string",
+      normalize: true,
+      nargs: 1,
+      requiresArg: true,
+      description: "PEM file with the client key for Redis",
+      group: "Redis options:",
+    })
     .option("debug-only-compute", {
       alias: "d",
       type: "boolean",
@@ -99,6 +152,8 @@ export const builder = (yargs: Argv<{}>) => {
 
 type Agent = {
   queueUrl: string;
+  queueOptions: Omit<QueueOptions, "executor" | "redisPassword">;
+  redisPasswordFile?: string;
   storePath: string;
   ratio: 1 | 2 | 4 | 8;
   debugOnlyCompute: boolean;
@@ -110,7 +165,31 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
   const argv2 = argv as ArgumentsCamelCase<AgentArgs>;
   const logger = await createLogger(argv2.verbose, argv2.fileLog, argv2.store);
 
+  const agent: Agent = {
+    queueUrl: argv2.queueUrl,
+    queueOptions: {
+      cluster: argv2.queueCluster,
+      redisTlsCa: argv2.redisTlsCa,
+      redisTlsCert: argv2.redisTlsCert,
+      redisTlsKey: argv2.redisTlsKey,
+    },
+    redisPasswordFile: argv2.redisPasswordFile,
+    storePath: argv2.store,
+    ratio: argv2.ratio,
+    debugOnlyCompute: argv2.debugOnlyCompute,
+    verbosity: argv2.verbose,
+    logger,
+  };
+
   if (cluster.isPrimary) {
+    // A worker failing on its configuration would be restarted forever.
+    try {
+      await queueConfiguration(agent);
+    } catch (err) {
+      logger.error("%s", err instanceof Error ? err.message : err);
+      process.exit(1);
+    }
+
     const numWorkers = await countWorkers(argv2, logger);
 
     logger.info("Starting %d workers", numWorkers);
@@ -156,15 +235,6 @@ export const handler = async (argv: ArgumentsCamelCase<{}>) => {
       }
     });
   } else {
-    const agent: Agent = {
-      queueUrl: `${argv2.queueUrl}/api/jobs/rpc`,
-      storePath: argv2.store,
-      ratio: argv2.ratio,
-      debugOnlyCompute: argv2.debugOnlyCompute,
-      verbosity: argv2.verbose,
-      logger,
-    };
-
     processFromQueue(agent).catch((err) => {
       logger.error(err);
       process.exit(1);
@@ -214,27 +284,39 @@ async function processFromQueue(agent: Agent) {
       ),
   });
 
-  JobQueue.start({
-    concurrency: 1,
-    executor: `xtratiler-${hostname()}-${process.pid}`,
-    queue: GenModel.Enums.Queue.RPC,
-    rpcUrl: agent.queueUrl,
-    redis: [],
-  });
+  const queueName = redactQueueUrl(agent.queueUrl);
+
+  JobQueue.start(await queueConfiguration(agent));
   await JobQueue.register(JOB_TYPE, 1, processor);
 
-  agent.logger.info("Processing %s jobs from %s", JOB_TYPE, agent.queueUrl);
+  agent.logger.info("Processing %s jobs from %s", JOB_TYPE, queueName);
 
   // stop() waits for the job being rendered, so it is reported before exiting.
   const stop = async () => {
     await JobQueue.stop();
     await processor.close();
-    agent.logger.info("Disconnected from job queue: %s", agent.queueUrl);
+    agent.logger.info("Disconnected from job queue: %s", queueName);
     process.exit(0);
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
 }
+
+const queueConfiguration = async (agent: Agent) =>
+  toQueueConfiguration(agent.queueUrl, {
+    ...agent.queueOptions,
+    executor: `xtratiler-${hostname()}-${process.pid}`,
+    redisPassword: await readRedisPassword(agent.redisPasswordFile),
+  });
+
+// Read here instead of through yargs, which ignores XTRATILER_* variables in
+// containers, where the password is most likely to come from the environment.
+const readRedisPassword = async (passwordFile?: string) => {
+  if (passwordFile) {
+    return (await readFile(passwordFile, "utf8")).trim();
+  }
+  return process.env.XTRATILER_REDIS_PASSWORD || undefined;
+};
 
 const processJob = async (
   agent: Agent,

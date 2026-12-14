@@ -40,3 +40,20 @@ services:
 ```
 
 Notice that both containers mount the same store directory and that _xtratiler_ accesses port `7081` of the _ldproxy_ container through the private docker network, it does not have to be exposed.
+
+### Redis job queue
+
+If ldproxy shares its job queue through Redis, _xtratiler_ can take jobs from there instead, with a `redis://` (or `rediss://` for TLS) queue URL. The cluster name has to match the one configured in ldproxy, and the password is read from a file or from `XTRATILER_REDIS_PASSWORD`:
+
+```yml
+  xtratiler:
+    image: ghcr.io/ldproxy/xtratiler:latest
+    restart: always
+    command: agent -q redis://redis:6379 --queue-cluster my-cluster -c 32 -r 2
+    environment:
+      XTRATILER_REDIS_PASSWORD: secret
+    volumes:
+      - /path/to/store:/store
+```
+
+The store directory is still needed. See the [command reference](../COMMANDS.md#agent) for clusters, databases and TLS.
