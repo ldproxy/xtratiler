@@ -36,8 +36,7 @@ const getMbtilesRef = async (
 ): Promise<MBTilesRef> => {
   return tracer.startActiveSpan("getMbtilesRef", async (span) => {
     try {
-      const mode = `?mode=${writable ? "rwc" : "ro"}`;
-      const mbtilesFile = path + mode;
+      const mbtilesFile = `${path}?mode=${openMode(writable)}`;
 
       if (mbtilesRegistry.has(mbtilesFile)) {
         const mbtiles = mbtilesRegistry.get(mbtilesFile) as MBTilesRef;
@@ -48,7 +47,13 @@ const getMbtilesRef = async (
         return mbtiles;
       }
 
-      const mbtiles = await open(mbtilesFile, writable, concurrent, forceXyz);
+      const mbtiles = await open(
+        path,
+        mbtilesFile,
+        writable,
+        concurrent,
+        forceXyz
+      );
       mbtilesRegistry.set(mbtilesFile, mbtiles);
 
       //console.log("REF NEW", mbtilesFile, mbtiles.refCount);
@@ -83,14 +88,20 @@ const putMbtilesRef = async (mbtilesFile: string): Promise<boolean> => {
   return false;
 };
 
+const openMode = (writable?: boolean) => (writable ? "rwc" : "ro");
+
 const open = async (
+  path: string,
   mbtilesFile: string,
   writable?: boolean,
   concurrent?: boolean,
   forceXyz?: boolean
 ): Promise<MBTilesRef> => {
+  // a pre-parsed uri keeps @mapbox/mbtiles from calling the deprecated url.parse()
+  const uri = { pathname: path, query: { mode: openMode(writable) } };
+
   return new Promise((resolve, reject) => {
-    new MBTilesOrig(mbtilesFile, (err: any, mbtiles: any) => {
+    new MBTilesOrig(uri, (err: any, mbtiles: any) => {
       if (err) {
         return reject(err);
       }
